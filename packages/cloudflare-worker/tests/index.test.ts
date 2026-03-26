@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleWorkerRequest } from '../src/index.js';
 import {
   FOLLOWER_ATTACH_RETRY_AFTER_MS,
+  isBrowserRequest,
   TRAY_RECLAIM_TTL_MS,
   type DurableObjectIdLike,
   type DurableObjectStateLike,
@@ -122,15 +123,23 @@ class FakeNamespace {
   }
 }
 
+const MOCK_HTML = '<html><body>SPA</body></html>';
+const fakeAssets = {
+  fetch: async (_req: Request) =>
+    new Response(MOCK_HTML, {
+      headers: { 'content-type': 'text/html' },
+    }),
+};
+
 function createTestHarness(start = Date.parse('2026-03-11T00:00:00.000Z')): {
-  env: { TRAY_HUB: FakeNamespace };
+  env: { TRAY_HUB: FakeNamespace; ASSETS: typeof fakeAssets };
   advance: (ms: number) => void;
   readTray: (trayId: string) => Promise<TrayRecord | undefined>;
 } {
   let now = start;
   const namespace = new FakeNamespace(() => now);
   return {
-    env: { TRAY_HUB: namespace },
+    env: { TRAY_HUB: namespace, ASSETS: fakeAssets },
     advance: (ms: number) => {
       now += ms;
     },
@@ -1137,5 +1146,91 @@ describe('tray worker skeleton', () => {
         'POST /webhook/:token/:webhookId',
       ],
     });
+  });
+});
+
+describe('isBrowserRequest', () => {
+  it('returns true for text/html accept', () => {
+    const req = new Request('https://example.com/', { headers: { accept: 'text/html' } });
+    expect(isBrowserRequest(req)).toBe(true);
+  });
+
+  it('returns false for application/json accept', () => {
+    const req = new Request('https://example.com/', {
+      headers: { accept: 'application/json' },
+    });
+    expect(isBrowserRequest(req)).toBe(false);
+  });
+
+  it('returns false for no accept header', () => {
+    const req = new Request('https://example.com/');
+    expect(isBrowserRequest(req)).toBe(false);
+  });
+});
+
+describe('browser routing', () => {
+  it('serves SPA for browser requests to /', async () => {
+    const { env } = createTestHarness();
+    const req = new Request('https://example.com/', {
+      headers: { accept: 'text/html,application/xhtml+xml' },
+    });
+    const res = await handleWorkerRequest(req, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+  });
+
+  it('serves SPA for browser requests to /join/:token', async () => {
+    const { env } = createTestHarness();
+    const trayRes = await handleWorkerRequest(
+      new Request('https://example.com/tray', { method: 'POST' }),
+      env
+    );
+    const tray = (await trayRes.json()) as {
+      capabilities: { join: { token: string } };
+    };
+    const joinToken = tray.capabilities.join.token;
+
+    const req = new Request(`https://example.com/join/${joinToken}`, {
+      headers: { accept: 'text/html,application/xhtml+xml' },
+    });
+    const res = await handleWorkerRequest(req, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+  });
+
+  it('serves JSON API for non-browser requests to /join/:token', async () => {
+    const { env } = createTestHarness();
+    const trayRes = await handleWorkerRequest(
+      new Request('https://example.com/tray', { method: 'POST' }),
+      env
+    );
+    const tray = (await trayRes.json()) as {
+      capabilities: { join: { url: string } };
+    };
+
+    const req = new Request(tray.capabilities.join.url, {
+      headers: { accept: 'application/json' },
+    });
+    const res = await handleWorkerRequest(req, env);
+    expect(res.headers.get('content-type')).toContain('application/json');
+  });
+
+  it('serves SPA for browser requests to unknown paths', async () => {
+    const { env } = createTestHarness();
+    const req = new Request('https://example.com/some/random/path', {
+      headers: { accept: 'text/html' },
+    });
+    const res = await handleWorkerRequest(req, env);
+    expect(res.status).toBe(200);
+    expect(res.headers.get('content-type')).toContain('text/html');
+  });
+
+  it('serves JSON service info for non-browser requests to unknown paths', async () => {
+    const { env } = createTestHarness();
+    const req = new Request('https://example.com/some/random/path');
+    const res = await handleWorkerRequest(req, env);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { service: string };
+    expect(body.service).toBe('slicc-tray-hub');
   });
 });
