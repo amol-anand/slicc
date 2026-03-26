@@ -131,8 +131,9 @@ export function parseCapabilityToken(token: string): { trayId: string; secret: s
 }
 
 export function isBrowserRequest(request: Request): boolean {
-  const accept = request.headers.get('accept') || '';
-  return accept.includes('text/html');
+  const accept = request.headers.get('accept');
+  if (!accept) return false;
+  return accept.toLowerCase().includes('text/html');
 }
 
 export function jsonResponse(payload: unknown, status = 200, headers?: HeadersInit): Response {

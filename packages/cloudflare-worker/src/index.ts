@@ -42,7 +42,11 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     const route = tokenMatch[1];
     const token = tokenMatch[2];
 
-    if (isBrowserRequest(request) && (route === 'join' || route === 'controller')) {
+    if (
+      isBrowserRequest(request) &&
+      (route === 'join' || route === 'controller') &&
+      (request.method === 'GET' || request.method === 'HEAD')
+    ) {
       return serveSPA(request, env);
     }
 
@@ -63,7 +67,7 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
     return stub.fetch(request);
   }
 
-  if (isBrowserRequest(request)) {
+  if (isBrowserRequest(request) && (request.method === 'GET' || request.method === 'HEAD')) {
     return serveSPA(request, env);
   }
 
