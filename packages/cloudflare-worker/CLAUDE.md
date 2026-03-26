@@ -4,7 +4,7 @@ This file covers the tray hub worker in `packages/cloudflare-worker/`.
 
 ## Scope
 
-The worker provides tray session coordination, capability-token routing, TURN credential lookup, and leader/follower signaling for tray-connected SLICC runtimes.
+The worker provides tray session coordination, capability-token routing, TURN credential lookup, and leader/follower signaling for tray-connected SLICC runtimes. It also serves the built SLICC webapp as static assets to browser visitors.
 
 ## Main Files
 
@@ -42,11 +42,24 @@ The worker provides tray session coordination, capability-token routing, TURN cr
 - `session-tray.ts` caches ICE servers and refreshes them before TTL expiry.
 - `wrangler.jsonc` defines the key ID; the API token is stored as a Wrangler secret.
 
+### Static Asset Serving
+
+- The worker serves the built webapp (`dist/ui/`) via Cloudflare Workers Static Assets.
+- `wrangler.jsonc` configures `assets.directory` pointing to `../../dist/ui/` with binding name `ASSETS`.
+- Browser detection uses `isBrowserRequest()` in `shared.ts` — checks if the `Accept` header includes `text/html`.
+- Browser requests to `/join/:token` and `/controller/:token` get the SPA (webapp handles tray joining client-side).
+- Browser requests to unmatched paths get an SPA fallback (`/index.html`).
+- API clients (no `text/html` in Accept) continue to receive JSON responses unchanged.
+- The webapp must be built (`npm run build -w @slicc/webapp`) before the worker can be deployed.
+
 ## Commands
 
 ### Worker and deploy
 
 ```bash
+# Build webapp first (required for static assets)
+npm run build -w @slicc/webapp
+
 npx wrangler dev --config packages/cloudflare-worker/wrangler.jsonc
 npx wrangler deploy --env staging --config packages/cloudflare-worker/wrangler.jsonc
 npx wrangler deploy --config packages/cloudflare-worker/wrangler.jsonc
