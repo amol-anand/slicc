@@ -47,10 +47,11 @@ The worker provides tray session coordination, capability-token routing, TURN cr
 
 - The worker serves the built webapp (`dist/ui/`) via Cloudflare Workers Static Assets.
 - `wrangler.jsonc` configures `assets.directory` pointing to `../../dist/ui/` with binding name `ASSETS`.
-- Browser detection uses `isBrowserRequest()` in `shared.ts` — checks if the `Accept` header includes `text/html`.
-- Browser requests to `/join/:token` and `/controller/:token` get the SPA (webapp handles tray joining client-side).
-- Browser requests to unmatched paths get an SPA fallback (`/index.html`).
-- API clients (no `text/html` in Accept) continue to receive JSON responses unchanged.
+- Content negotiation uses `wantsJSON()` in `shared.ts` — checks for `?json=true` query parameter.
+- GET/HEAD requests to `/join/:token` and `/controller/:token` without `?json=true` get the SPA (webapp handles tray joining client-side).
+- GET/HEAD requests to unmatched paths without `?json=true` get an SPA fallback.
+- Requests with `?json=true`, POST requests, and WebSocket upgrades always get the API/JSON response.
+- The browser tray follower code (`packages/webapp/src/scoops/tray-follower.ts`) appends `?json=true` to all fetch calls to ensure API responses.
 - The webapp must be built (`npm run build -w @slicc/webapp`) before the worker can be deployed.
 
 ## Commands
