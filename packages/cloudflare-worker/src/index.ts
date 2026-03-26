@@ -83,8 +83,10 @@ export async function handleWorkerRequest(request: Request, env: WorkerEnv): Pro
 
     // Serve SPA for GET/HEAD browser navigation to join/controller URLs,
     // unless the client explicitly requests JSON via ?json=true
+    // WebSocket upgrades must pass through to the Durable Object
     if (
       !wantsJSON(request) &&
+      !request.headers.get('Upgrade') &&
       (route === 'join' || route === 'controller') &&
       (request.method === 'GET' || request.method === 'HEAD')
     ) {

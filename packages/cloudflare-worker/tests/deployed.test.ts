@@ -53,7 +53,7 @@ describeIfConfigured('deployed tray worker', () => {
     expect(createResponse.status).toBe(201);
     const created = (await createResponse.json()) as CreateTrayResponse;
 
-    const joinResponse = await fetch(created.capabilities.join.url);
+    const joinResponse = await fetch(`${created.capabilities.join.url}?json=true`);
     expect(joinResponse.status).toBe(409);
     await expect(joinResponse.json()).resolves.toMatchObject({
       trayId: created.trayId,
@@ -138,7 +138,7 @@ describeIfConfigured('deployed tray worker', () => {
     const pong = await nextMessage();
     expect(pong).toMatchObject({ type: 'pong', trayId: created.trayId });
 
-    const joinWithLeader = await fetch(created.capabilities.join.url);
+    const joinWithLeader = await fetch(`${created.capabilities.join.url}?json=true`);
     expect(joinWithLeader.status).toBe(200);
     await expect(joinWithLeader.json()).resolves.toMatchObject({
       trayId: created.trayId,

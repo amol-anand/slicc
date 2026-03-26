@@ -247,7 +247,7 @@ describe('tray worker skeleton', () => {
     };
 
     const waitingForLeader = await handleWorkerRequest(
-      new Request(session.capabilities.join.url),
+      new Request(`${session.capabilities.join.url}?json=true`),
       env
     );
     expect(waitingForLeader.status).toBe(409);
@@ -270,7 +270,7 @@ describe('tray worker skeleton', () => {
     const leader = (await leaderAttach.json()) as { websocket: { url: string } };
 
     const waitingForSocket = await handleWorkerRequest(
-      new Request(session.capabilities.join.url),
+      new Request(`${session.capabilities.join.url}?json=true`),
       env
     );
     expect(waitingForSocket.status).toBe(409);
@@ -287,7 +287,7 @@ describe('tray worker skeleton', () => {
     expect(socketResponse.status).toBe(101);
 
     const signalingReady = await handleWorkerRequest(
-      new Request(session.capabilities.join.url),
+      new Request(`${session.capabilities.join.url}?json=true`),
       env
     );
     expect(signalingReady.status).toBe(200);
@@ -326,7 +326,10 @@ describe('tray worker skeleton', () => {
     expect(preflight.headers.get('access-control-allow-headers')).toContain('content-type');
 
     // GET (non-POST) join probe should also have CORS
-    const probe = await handleWorkerRequest(new Request(session.capabilities.join.url), env);
+    const probe = await handleWorkerRequest(
+      new Request(`${session.capabilities.join.url}?json=true`),
+      env
+    );
     expect(probe.headers.get('access-control-allow-origin')).toBe('*');
 
     // POST attach should also have CORS
