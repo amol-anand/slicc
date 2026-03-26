@@ -22,8 +22,8 @@ import {
   createUpskillCommand,
 } from './supplemental-commands/upskill-command.js';
 import { MountCommands } from '../fs/mount-commands.js';
-import { discoverJshCommands } from './jsh-discovery.js';
-import { executeJshFile } from './jsh-executor.js';
+import { discoverJshCommands, type JshDiscoveryFS } from './jsh-discovery.js';
+import { executeJshFile, executeJsCode } from './jsh-executor.js';
 import { parseShellArgs } from './parse-shell-args.js';
 import { trackShellCommand } from '../ui/telemetry.js';
 
@@ -118,6 +118,53 @@ function prepareRequestBody(
   return body;
 }
 
+/**
+ * Encode request headers that browsers silently strip (forbidden headers).
+ * Cookie → X-Proxy-Cookie, Origin → X-Proxy-Origin, Referer → X-Proxy-Referer, Proxy-* → X-Proxy-Proxy-*
+ */
+export function encodeForbiddenRequestHeaders(
+  headers: Record<string, string> | undefined
+): Record<string, string> {
+  if (!headers) return {};
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower === 'cookie') {
+      result['X-Proxy-Cookie'] = value;
+    } else if (lower === 'origin') {
+      result['X-Proxy-Origin'] = value;
+    } else if (lower === 'referer') {
+      result['X-Proxy-Referer'] = value;
+    } else if (lower.startsWith('proxy-')) {
+      result[`X-Proxy-${key}`] = value;
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
+/**
+ * Decode response headers that the proxy transported under non-forbidden names.
+ * X-Proxy-Set-Cookie (JSON array) → set-cookie (JSON array string)
+ */
+export function decodeForbiddenResponseHeaders(
+  headers: Record<string, string>
+): Record<string, string> {
+  const result: Record<string, string> = {};
+  for (const [key, value] of Object.entries(headers)) {
+    const lower = key.toLowerCase();
+    if (lower === 'x-proxy-set-cookie') {
+      // Value is a JSON array of Set-Cookie strings from the proxy.
+      // Keep as JSON array string since Record<string,string> can only hold one value.
+      result['set-cookie'] = value;
+    } else {
+      result[key] = value;
+    }
+  }
+  return result;
+}
+
 function createProxiedFetch(): SecureFetch {
   const isExtension = typeof chrome !== 'undefined' && !!chrome?.runtime?.id;
 
@@ -143,8 +190,9 @@ function createProxiedFetch(): SecureFetch {
   return async (url, options) => {
     const method = options?.method ?? 'GET';
     const plainHeaders = headersToRecord(options?.headers);
+    const encoded = encodeForbiddenRequestHeaders(plainHeaders);
     const headers: Record<string, string> = {
-      ...plainHeaders,
+      ...encoded,
       'X-Target-URL': url,
     };
 
@@ -168,10 +216,11 @@ function createProxiedFetch(): SecureFetch {
     }
 
     const body = await readResponseBody(resp, url);
-    const respHeaders: Record<string, string> = {};
+    const rawHeaders: Record<string, string> = {};
     resp.headers.forEach((v, k) => {
-      respHeaders[k] = v;
+      rawHeaders[k] = v;
     });
+    const respHeaders = decodeForbiddenResponseHeaders(rawHeaders);
 
     return { status: resp.status, statusText: resp.statusText, headers: respHeaders, body, url };
   };
@@ -187,6 +236,8 @@ export interface WasmShellOptions {
   env?: Record<string, string>;
   /** BrowserAPI for playwright-cli command. */
   browserAPI?: BrowserAPI;
+  /** Optional: FS to use for .jsh discovery (defaults to fs). Useful for scoops where skill loading uses unrestricted VFS but the shell uses RestrictedFS. */
+  jshDiscoveryFs?: JshDiscoveryFS;
 }
 
 export class WasmShell {
@@ -322,7 +373,8 @@ export class WasmShell {
 
   /** Discover .jsh commands from VFS (fresh scan each call, no caching), filtering out built-in command names. */
   private async getFilteredJshCommands(): Promise<Map<string, string>> {
-    const all = await discoverJshCommands(this.options.fs);
+    const discoveryFs = this.options.jshDiscoveryFs ?? this.options.fs;
+    const all = await discoverJshCommands(discoveryFs);
     const filtered = new Map<string, string>();
     for (const [name, path] of all) {
       if (!this.builtinCommandNames.has(name)) {
@@ -355,7 +407,24 @@ export class WasmShell {
 
     const args = argsStr ? parseShellArgs(argsStr) : [];
 
-    const result = await executeJshFile(scriptPath, args, {
+    // Read the script source using the discovery FS (which can see paths outside the sandbox)
+    const discoveryFs = this.options.jshDiscoveryFs ?? this.options.fs;
+    let code: string;
+    try {
+      const raw = await discoveryFs.readFile(scriptPath, { encoding: 'utf-8' });
+      code = typeof raw === 'string' ? raw : new TextDecoder().decode(raw);
+    } catch {
+      return {
+        stdout: '',
+        stderr: `jsh: cannot read script '${scriptPath}'\n`,
+        exitCode: 127,
+        env: this.lastEnv,
+      };
+    }
+
+    // Execute with the SANDBOXED fs (this.vfsAdapter) — not the discovery FS
+    const argv = ['node', scriptPath, ...args];
+    const result = await executeJsCode(code, argv, {
       fs: this.vfsAdapter,
       cwd: this.cwd,
       env: new Map(Object.entries(this.lastEnv)),

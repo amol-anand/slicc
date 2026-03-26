@@ -959,9 +959,8 @@ async function main(): Promise<void> {
       try {
         const { BshWatchdog } = await import('../shell/bsh-watchdog.js');
         const bshWatchdog = new BshWatchdog({
-          transport: browser.getTransport(),
+          browserAPI: browser,
           fs: sharedFs,
-          execute: (scriptPath) => shell.executeScriptFile(scriptPath),
         });
         void bshWatchdog.start();
         window.addEventListener('beforeunload', () => bshWatchdog.stop(), { once: true });

@@ -130,10 +130,9 @@ export function parseCapabilityToken(token: string): { trayId: string; secret: s
   return { trayId, secret };
 }
 
-export function isBrowserRequest(request: Request): boolean {
-  const accept = request.headers.get('accept');
-  if (!accept) return false;
-  return accept.toLowerCase().includes('text/html');
+export function wantsJSON(request: Request): boolean {
+  const url = new URL(request.url);
+  return url.searchParams.get('json') === 'true';
 }
 
 export function jsonResponse(payload: unknown, status = 200, headers?: HeadersInit): Response {

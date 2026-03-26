@@ -23,9 +23,7 @@ describeIfConfigured('deployed tray worker', () => {
   it('exercises the phase 1 flow against a deployed worker', async () => {
     const baseUrl = new URL(workerBaseUrl!);
 
-    const rootResponse = await fetch(baseUrl, {
-      headers: { accept: 'application/json' },
-    });
+    const rootResponse = await fetch(new URL('/?json=true', baseUrl));
     expect(rootResponse.status).toBe(200);
     await expect(rootResponse.json()).resolves.toMatchObject({
       routes: [
@@ -33,6 +31,7 @@ describeIfConfigured('deployed tray worker', () => {
         'GET|POST /join/:token',
         'GET|POST /controller/:token',
         'POST /webhook/:token/:webhookId',
+        'GET /auth/callback',
       ],
     });
 
@@ -211,11 +210,9 @@ describeIfConfigured('deployed tray worker', () => {
     socket.close();
   }, 30_000);
 
-  it('serves the webapp SPA for browser requests', async () => {
+  it('serves the webapp SPA for plain GET requests', async () => {
     const baseUrl = new URL(workerBaseUrl!);
-    const response = await fetch(baseUrl, {
-      headers: { accept: 'text/html,application/xhtml+xml' },
-    });
+    const response = await fetch(baseUrl);
     expect(response.status).toBe(200);
     const contentType = response.headers.get('content-type') || '';
     expect(contentType).toContain('text/html');

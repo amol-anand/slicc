@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { handleWorkerRequest } from '../src/index.js';
 import {
   FOLLOWER_ATTACH_RETRY_AFTER_MS,
-  isBrowserRequest,
+  wantsJSON,
   TRAY_RECLAIM_TTL_MS,
   type DurableObjectIdLike,
   type DurableObjectStateLike,
@@ -1135,7 +1135,7 @@ describe('tray worker skeleton', () => {
 
   it('advertises /tray as the only create route in service metadata', async () => {
     const { env } = createTestHarness();
-    const response = await handleWorkerRequest(new Request('https://tray.test/'), env);
+    const response = await handleWorkerRequest(new Request('https://tray.test/?json=true'), env);
 
     expect(response.status).toBe(200);
     await expect(response.json()).resolves.toMatchObject({
@@ -1144,42 +1144,52 @@ describe('tray worker skeleton', () => {
         'GET|POST /join/:token',
         'GET|POST /controller/:token',
         'POST /webhook/:token/:webhookId',
+        'GET /auth/callback',
       ],
     });
   });
+
+  it('redirects apex sliccy.ai to www.sliccy.ai with 301 preserving path and query', async () => {
+    const { env } = createTestHarness();
+    const response = await handleWorkerRequest(new Request('https://sliccy.ai/some/path?q=1'), env);
+    expect(response.status).toBe(301);
+    expect(response.headers.get('Location')).toBe('https://www.sliccy.ai/some/path?q=1');
+  });
+
+  it('does not redirect requests to www.sliccy.ai', async () => {
+    const { env } = createTestHarness();
+    const response = await handleWorkerRequest(new Request('https://www.sliccy.ai/'), env);
+    expect(response.status).toBe(200);
+  });
 });
 
-describe('isBrowserRequest', () => {
-  it('returns true for text/html accept', () => {
-    const req = new Request('https://example.com/', { headers: { accept: 'text/html' } });
-    expect(isBrowserRequest(req)).toBe(true);
+describe('wantsJSON', () => {
+  it('returns true when ?json=true is present', () => {
+    const req = new Request('https://example.com/join/token?json=true');
+    expect(wantsJSON(req)).toBe(true);
   });
 
-  it('returns false for application/json accept', () => {
-    const req = new Request('https://example.com/', {
-      headers: { accept: 'application/json' },
-    });
-    expect(isBrowserRequest(req)).toBe(false);
+  it('returns false when ?json is absent', () => {
+    const req = new Request('https://example.com/join/token');
+    expect(wantsJSON(req)).toBe(false);
   });
 
-  it('returns false for no accept header', () => {
-    const req = new Request('https://example.com/');
-    expect(isBrowserRequest(req)).toBe(false);
+  it('returns false when ?json has other value', () => {
+    const req = new Request('https://example.com/?json=false');
+    expect(wantsJSON(req)).toBe(false);
   });
 });
 
 describe('browser routing', () => {
-  it('serves SPA for browser requests to /', async () => {
+  it('serves SPA for plain GET requests to /', async () => {
     const { env } = createTestHarness();
-    const req = new Request('https://example.com/', {
-      headers: { accept: 'text/html,application/xhtml+xml' },
-    });
+    const req = new Request('https://example.com/');
     const res = await handleWorkerRequest(req, env);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
   });
 
-  it('serves SPA for browser requests to /join/:token', async () => {
+  it('serves SPA for plain GET requests to /join/:token', async () => {
     const { env } = createTestHarness();
     const trayRes = await handleWorkerRequest(
       new Request('https://example.com/tray', { method: 'POST' }),
@@ -1190,15 +1200,13 @@ describe('browser routing', () => {
     };
     const joinToken = tray.capabilities.join.token;
 
-    const req = new Request(`https://example.com/join/${joinToken}`, {
-      headers: { accept: 'text/html,application/xhtml+xml' },
-    });
+    const req = new Request(`https://example.com/join/${joinToken}`);
     const res = await handleWorkerRequest(req, env);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
   });
 
-  it('serves JSON API for non-browser requests to /join/:token', async () => {
+  it('serves JSON API for requests to /join/:token with ?json=true', async () => {
     const { env } = createTestHarness();
     const trayRes = await handleWorkerRequest(
       new Request('https://example.com/tray', { method: 'POST' }),
@@ -1208,26 +1216,22 @@ describe('browser routing', () => {
       capabilities: { join: { url: string } };
     };
 
-    const req = new Request(tray.capabilities.join.url, {
-      headers: { accept: 'application/json' },
-    });
+    const req = new Request(`${tray.capabilities.join.url}?json=true`);
     const res = await handleWorkerRequest(req, env);
     expect(res.headers.get('content-type')).toContain('application/json');
   });
 
-  it('serves SPA for browser requests to unknown paths', async () => {
+  it('serves SPA for plain GET requests to unknown paths', async () => {
     const { env } = createTestHarness();
-    const req = new Request('https://example.com/some/random/path', {
-      headers: { accept: 'text/html' },
-    });
+    const req = new Request('https://example.com/some/random/path');
     const res = await handleWorkerRequest(req, env);
     expect(res.status).toBe(200);
     expect(res.headers.get('content-type')).toContain('text/html');
   });
 
-  it('serves JSON service info for non-browser requests to unknown paths', async () => {
+  it('serves JSON service info for requests to unknown paths with ?json=true', async () => {
     const { env } = createTestHarness();
-    const req = new Request('https://example.com/some/random/path');
+    const req = new Request('https://example.com/some/random/path?json=true');
     const res = await handleWorkerRequest(req, env);
     expect(res.status).toBe(200);
     const body = (await res.json()) as { service: string };
