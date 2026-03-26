@@ -23,7 +23,9 @@ describeIfConfigured('deployed tray worker', () => {
   it('exercises the phase 1 flow against a deployed worker', async () => {
     const baseUrl = new URL(workerBaseUrl!);
 
-    const rootResponse = await fetch(baseUrl);
+    const rootResponse = await fetch(baseUrl, {
+      headers: { accept: 'application/json' },
+    });
     expect(rootResponse.status).toBe(200);
     await expect(rootResponse.json()).resolves.toMatchObject({
       routes: [
@@ -208,6 +210,18 @@ describeIfConfigured('deployed tray worker', () => {
 
     socket.close();
   }, 30_000);
+
+  it('serves the webapp SPA for browser requests', async () => {
+    const baseUrl = new URL(workerBaseUrl!);
+    const response = await fetch(baseUrl, {
+      headers: { accept: 'text/html,application/xhtml+xml' },
+    });
+    expect(response.status).toBe(200);
+    const contentType = response.headers.get('content-type') || '';
+    expect(contentType).toContain('text/html');
+    const body = await response.text();
+    expect(body).toContain('<!DOCTYPE html>');
+  }, 15_000);
 });
 
 function openWebSocket(

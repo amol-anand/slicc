@@ -16,9 +16,7 @@ export interface WorkerEnv {
 }
 
 function serveSPA(request: Request, env: WorkerEnv): Promise<Response> {
-  const url = new URL(request.url);
-  url.pathname = '/index.html';
-  return env.ASSETS.fetch(new Request(url, request));
+  return env.ASSETS.fetch(request);
 }
 
 export async function handleWorkerRequest(request: Request, env: WorkerEnv): Promise<Response> {
