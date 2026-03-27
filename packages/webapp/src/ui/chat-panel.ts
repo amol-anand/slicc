@@ -179,7 +179,7 @@ export class ChatPanel {
     this.renderMessages();
   }
 
-  /** Set read-only mode (hide input for non-cone scoops). */
+  /** Set read-only mode (hide input area when true). */
   setReadOnly(readOnly: boolean): void {
     this.readOnly = readOnly;
     if (this.inputArea) {

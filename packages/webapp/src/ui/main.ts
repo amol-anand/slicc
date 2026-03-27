@@ -301,7 +301,7 @@ async function mainExtension(app: HTMLElement): Promise<void> {
     // (written by the offscreen bridge). No buffer reconciliation needed.
     const contextId = scoop.isCone ? 'session-cone' : `session-${scoop.folder}`;
     const scoopName = scoop.isCone ? undefined : scoop.name;
-    await layout.panels.chat.switchToContext(contextId, !scoop.isCone, scoopName);
+    await layout.panels.chat.switchToContext(contextId, false, scoopName);
 
     if (client.isProcessing(scoop.jid)) {
       layout.panels.chat.setProcessing(true);
@@ -1420,11 +1420,11 @@ async function main(): Promise<void> {
 
     if (buffer && buffer.length > 0) {
       // Load from in-memory buffer (has tool calls captured during this session)
-      await layout.panels.chat.switchToContext(contextId, !scoop.isCone, scoopName);
+      await layout.panels.chat.switchToContext(contextId, false, scoopName);
       layout.panels.chat.loadMessages(buffer);
     } else {
       // No buffer — load from SessionStore (persisted from previous sessions)
-      await layout.panels.chat.switchToContext(contextId, !scoop.isCone, scoopName);
+      await layout.panels.chat.switchToContext(contextId, false, scoopName);
 
       // If still empty, fall back to orchestrator DB (simple text, no tool calls)
       if (layout.panels.chat.getMessages().length === 0) {

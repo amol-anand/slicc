@@ -366,10 +366,18 @@ export class Orchestrator {
       return;
     }
 
-    // Check trigger requirement using the scoop's own trigger
-    // Bypass trigger check for lick messages (webhook/cron - they're explicitly routed to this scoop)
+    // Check trigger requirement using the scoop's own trigger.
+    // Bypass for lick messages (explicitly routed) and direct user messages
+    // (user selected this scoop in the UI and typed into it).
     const isLick = message.channel === 'webhook' || message.channel === 'cron';
-    if (!scoop.isCone && scoop.requiresTrigger && scoop.trigger && !isLick) {
+    const isDirectUserMessage = message.channel === 'web';
+    if (
+      !scoop.isCone &&
+      scoop.requiresTrigger &&
+      scoop.trigger &&
+      !isLick &&
+      !isDirectUserMessage
+    ) {
       if (!message.content.includes(scoop.trigger)) {
         log.info('routeToScoop: trigger not found in content', {
           chatJid: message.chatJid,
